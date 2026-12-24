@@ -1,3 +1,8 @@
+# 1.2.0 — 2026-12-24
+
+- Share descriptive fields between index and detail responses. Listing rows can include title, channel, thumbnail, duration, publish date, likes and views before playback is loaded.
+- Requires `eaf-base-api>=5.1.0`.
+
 # 1.1.0
 
 Release 1.1.0

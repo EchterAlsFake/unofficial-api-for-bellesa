@@ -73,6 +73,32 @@ def plain_text(value: str | None) -> str | None:
     return LexborHTMLParser(value).text(separator=" ", strip=True)
 
 
+def _card_fields(data: dict) -> dict:
+    """Descriptive fields common to the video index and detail response."""
+    duration = (data.get("media") or [{}])[0].get("duration")
+    posted = data.get("posted_on")
+    providers = data.get("content_provider") or []
+    return {
+        "title": data.get("title"),
+        "title_tag": data.get("title_tag"),
+        "thumbnail_url": data.get("image"),
+        "duration": duration,
+        "length": f"{duration // 60}:{duration % 60:02}"
+        if isinstance(duration, int)
+        else None,
+        "publish_date": datetime.fromtimestamp(posted, UTC).isoformat()
+        if posted is not None
+        else None,
+        "posted_on": posted,
+        "views": data.get("views"),
+        "likes": data.get("likes"),
+        "author": providers[0].get("name") if providers else None,
+        "author_link": f"{HOST}/channels/{providers[0]['handle']}"
+        if providers and providers[0].get("handle")
+        else None,
+    }
+
+
 def video_fields(data: dict, expected_id: str) -> dict:
     if (
         not isinstance(data, dict)
@@ -94,28 +120,14 @@ def video_fields(data: dict, expected_id: str) -> dict:
         if source
         else None
     )
-    duration = media.get("duration")
-    posted = data.get("posted_on")
     providers = data.get("content_provider") or []
     performers = data.get("performers") or []
     categories = data.get("categories") or []
     description_html = data.get("description")
     return {
-        "title": data["title"],
-        "title_tag": data.get("title_tag"),
+        **_card_fields(data),
         "description": plain_text(description_html),
         "description_html": description_html,
-        "thumbnail_url": data.get("image"),
-        "duration": duration,
-        "length": f"{duration // 60}:{duration % 60:02}"
-        if isinstance(duration, int)
-        else None,
-        "publish_date": datetime.fromtimestamp(posted, UTC).isoformat()
-        if posted is not None
-        else None,
-        "posted_on": posted,
-        "views": data.get("views"),
-        "likes": data.get("likes"),
         "tags": [
             tag.strip() for tag in (data.get("tags") or "").split(",") if tag.strip()
         ],
@@ -128,10 +140,6 @@ def video_fields(data: dict, expected_id: str) -> dict:
         "pornstars_urls": [f"{HOST}/performers/{p['handle']}" for p in performers],
         "channel_urls": [f"{HOST}/channels/{p['handle']}" for p in providers],
         "content_providers": [{"name": p["name"], "url": f"{HOST}/channels/{p['handle']}"} for p in providers],
-        "author": providers[0]["name"] if providers else None,
-        "author_link": f"{HOST}/channels/{providers[0]['handle']}"
-        if providers
-        else None,
         "advertised_qualities": advertised,
         "m3u8_base_url": stream,
         "preview_video_url": f"{STREAM_HOST}/v/{source}/preview_62.mp4"
@@ -178,7 +186,11 @@ def listing_items(content: str, *, kind: str):
         if not isinstance(record, dict) or not record.get("id"):
             raise ValueError("Invalid listing record")
         if kind == "video":
-            yield {"url": f"{HOST}/videos/{record['id']}"}
+            fields = _card_fields(record)
+            yield {
+                "url": f"{HOST}/videos/{record['id']}",
+                **{k: v for k, v in fields.items() if v is not None},
+            }
         else:
             route = {"performer": "performers", "channel": "channels"}[kind]
             yield {"url": f"{HOST}/{route}/{record['handle']}"}
